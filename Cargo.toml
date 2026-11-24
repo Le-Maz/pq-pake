@@ -3,4 +3,10 @@ name = "pq-pake"
 version = "0.1.0"
 edition = "2024"
 
+[profile.bench]
+debug = true
+
 [dependencies]
+crypto-bigint = "0.7.5"
+ctutils = "0.4.3"
+rand = "0.10.3"
