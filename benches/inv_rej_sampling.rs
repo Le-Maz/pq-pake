@@ -4,6 +4,10 @@ extern crate test;
 
 use pq_pake::inv_rej_sampling::{
     decode_vector_mem_sec, decode_vector_pc_sec, encode_vector_mem_sec, encode_vector_pc_sec,
+    simd::{
+        decode_vector_mem_sec as decode_vector_mem_sec_simd,
+        encode_vector_mem_sec as encode_vector_mem_sec_simd,
+    },
 };
 use rand::{RngExt, rngs::ThreadRng};
 use test::{Bencher, black_box};
@@ -61,6 +65,19 @@ fn bench_encode_vector_mem_sec_unstable(b: &mut Bencher) {
 }
 
 #[bench]
+fn bench_encode_vector_mem_sec_simd(b: &mut Bencher) {
+    let mut rng = ThreadRng::default();
+    let (mask, data) = setup_benchmark_data(&mut rng);
+
+    b.iter(|| {
+        black_box(encode_vector_mem_sec_simd(
+            black_box(&data),
+            black_box(&mask),
+        ))
+    });
+}
+
+#[bench]
 fn bench_decode_vector_pc_sec(b: &mut Bencher) {
     let mut rng = ThreadRng::default();
     let (mask, data) = setup_benchmark_data(&mut rng);
@@ -96,6 +113,20 @@ fn bench_decode_vector_mem_sec_unstable(b: &mut Bencher) {
 
     b.iter(|| {
         black_box(decode_vector_mem_sec::<false>(
+            black_box(&encoded),
+            black_box(data.len()),
+        ))
+    });
+}
+
+#[bench]
+fn bench_decode_vector_mem_sec_simd(b: &mut Bencher) {
+    let mut rng = ThreadRng::default();
+    let (mask, data) = setup_benchmark_data(&mut rng);
+    let encoded = encode_vector_mem_sec_simd(&data, &mask).unwrap();
+
+    b.iter(|| {
+        black_box(decode_vector_mem_sec_simd(
             black_box(&encoded),
             black_box(data.len()),
         ))

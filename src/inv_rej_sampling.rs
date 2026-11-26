@@ -9,6 +9,8 @@ use std::iter::repeat;
 
 use ctutils::{Choice, CtEq, CtGt, CtLt, CtOption, CtSelect};
 
+pub mod simd;
+
 /// Calculates the number of comparators in a bitonic sorting network of size `m`.
 pub const fn comparator_count(m: usize) -> usize {
     if m == 0 {
