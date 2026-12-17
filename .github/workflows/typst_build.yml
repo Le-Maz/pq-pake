@@ -1,0 +1,29 @@
+name: Build Typst Document
+
+on:
+  push:
+    paths:
+      - '**.typ'
+      - '.github/workflows/typst_build.yml'
+  pull_request:
+    paths:
+      - '**.typ'
+      - '.github/workflows/typst_build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install Typst CLI
+        uses: typst-community/setup-typst@v3
+      - name: Compile Typst document
+        run: |
+          mkdir -p build
+          typst compile odwrotne-probkowanie.typ build/odwrotne-probkowanie.pdf
+      - name: Upload PDF artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: typst-pdf
+          path: build/odwrotne-probkowanie.pdf
