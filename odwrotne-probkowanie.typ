@@ -25,7 +25,7 @@
 #let band = math.class("binary", "&")
 #let Emb = math.op("Emb")
 #let Rd = math.op("Rd")
-#let lean(name) = h(0.5em) + text(size: 0.85em, fill: luma(100))[(Lean: #raw(name))]
+#let lean(name) = text(size: 0.85em, fill: luma(100), par(justify: false)[(Lean: #raw(name))])
 
 #let env(name, body, title: none) = block(width: 100%)[*#name#if title != none [ (#title)].* #body]
 #let theorem(n, body, title: none) = env("Twierdzenie " + str(n), body, title: title)
@@ -112,6 +112,7 @@ $ M_k = {x in W^n : wt(alpha(x)) gt.eq k}. $
 
 Dla rozkładów $P$ i~$Q$ na zbiorze skończonym $X$ odległością wariacyjną (TV, ang. _total variation_) jest
 $ TV(P, Q) = max_(A subset.eq X) abs(P(A) - Q(A)). $
+Znana jest też równoważna postać $TV(P, Q) = 1 / 2 sum_(x in X) abs(P(x) - Q(x))$, której używa formalizacja w~Lean.
 
 == Selekcja i schemat osadzania
 
@@ -181,19 +182,23 @@ przy $8^6 = 262144$ wszystkich masek. Dla każdego $y in M_3$ istnieje $5^3 = 12
 
 ]
 
-Dowód twierdzenia~1 podano w~dodatku~#ref(<sec:dowod>, supplement: none). Jest on sformalizowany w~Lean#footnote[Kod źródłowy: #link("https://github.com/Le-Maz/pq-pake"), przestrzeń nazw `InvRejSampling`.], gdzie rozkład wyniku jest rozkładem na $W^n union {bot}$. Poniższy wniosek wyprowadza z~twierdzenia~1 postać z~odległością wariacyjną i~nie jest sformalizowany.
+Dowód twierdzenia~1 podano w~dodatku~#ref(<sec:dowod>, supplement: none). Jest on sformalizowany w~Lean#footnote[Kod źródłowy: #link("https://github.com/Le-Maz/pq-pake"), przestrzeń nazw `InvRejSampling`.], gdzie rozkład wyniku jest rozkładem na $W^n union {bot}$. Poniższy wniosek wyprowadza z~twierdzenia~1 postać z~odległością wariacyjną. Punkt~1, czyli odległość rozkładu $Y$ od rozkładu jednostajnego, jest również sformalizowany w~Lean, a~punkty 2--4, dotyczące rozkładu warunkowego, nie.
 
 #env("Wniosek 1")[
-  Niech $k lt.eq n$, więc $M_k != emptyset$. Niech $B = 1$ oznacza zdarzenie $Y != bot$, a~$P$ rozkład $Y$ przy warunku $B = 1$. Jeśli $Q$ jest rozkładem jednostajnym na $W^n$, to:
+  Niech $P_Y$ będzie rozkładem $Y$ na $W^n union {bot}$, a~$Q$ rozkładem jednostajnym na $W^n$, traktowanym jako rozkład na $W^n union {bot}$ z~$Q(bot) = 0$. Wtedy:
 
-  1. $Pr[B = 1] = abs(M_k) / 2^(b n) = 1 - delta$,
-  2. $P$ jest rozkładem jednostajnym na $M_k$,
-  3. $TV(P, Q) = delta = sum_(t=0)^(k-1) binom(n, t) (q / 2^b)^t (1 - q / 2^b)^(n - t)$.
+  1. $TV(P_Y, Q) = delta = sum_(t=0)^(k-1) binom(n, t) (q / 2^b)^t (1 - q / 2^b)^(n - t)$.
+
+  Niech dalej $k lt.eq n$, więc $M_k != emptyset$. Niech $B = 1$ oznacza zdarzenie $Y != bot$, a~$P$ rozkład $Y$ przy warunku $B = 1$ (rozkład na $W^n$). Wtedy:
+
+  2. $Pr[B = 1] = abs(M_k) / 2^(b n) = 1 - delta$,
+  3. $P$ jest rozkładem jednostajnym na $M_k$,
+  4. $TV(P, Q) = delta$.
 ]
 
-Dowód wniosku jest w~dodatku~#ref(<sec:dowod>, supplement: none).
+Dowód wniosku jest w~dodatku~#ref(<sec:dowod>, supplement: none). Punkt~1 nie wymaga założenia $k lt.eq n$, a~punkt~4 pokazuje, że warunkowanie na powodzeniu nie zmienia odległości od rozkładu jednostajnego.
 
-*Wniosek praktyczny.* Parametry $n$ i~$k$ należy dobrać tak, aby $delta$ było pomijalne. Można też losować nową maskę po każdym niepowodzeniu, wtedy wynik ma dokładnie rozkład jednostajny na $M_k$.
+*Wniosek praktyczny.* Parametr $n$ należy dobrać tak, aby $delta$ było pomijalne.
 
 = Algorytmy realizujące koncept <sec:algorytmy>
 
@@ -209,9 +214,46 @@ Założymy, że poniższe prymitywy działają w~stałym czasie, bez rozgałęzi
 
 Algorytmy $EncodePcSec$ i~$EncodeMemSec_theta$ przyjmują $d in ZZ_q^k$ i~$m in W^n$ i~zwracają $(y, ok)$, gdzie $y in W^n$, a~$ok in {0, 1}$ jest bitem powodzenia. Algorytmy $DecodePcSec$ i~$DecodeMemSec_theta$ przyjmują $y in W^n$ i~$k$ i~zwracają $(d, ok)$. Gdy $ok = 0$, zwrócony ciąg jest bezużyteczny i~musi zostać odrzucony. Parametr publiczny $theta in {0, 1}$ wybiera wariant sieci sortującej (niestabilny dla $theta = 0$, stabilny dla $theta = 1$) i~musi być taki sam w~koderze i~dekoderze.
 
+Pseudokod obu wariantów podaje dodatek~#ref(<sec:pseudokod>, supplement: none). Poniżej znajduje się słowny opis ich działania.
+
 == Wariant przebiegowy
 
-Algorytmy $EncodePcSec$ (@alg:encode) i~$DecodePcSec$ (@alg:decode) realizują selekcję "pierwsze $k$ pozycji akceptowanych" jednym przebiegiem po ciągu. Zmienna $j$ jest licznikiem osadzonych lub odczytanych elementów danych.
+Wariant przebiegowy realizuje selekcję "pierwsze $k$ pozycji akceptowanych" jednym przejściem po ciągu od początku do końca. Koder zastępuje kolejne pozycje akceptowane kolejnymi elementami danych, dopóki dane się nie skończą, a~wszystkie pozostałe pozycje przepisuje z~maski. Dekoder przechodzi po wyniku w~tej samej kolejności i~zbiera wartości z~pierwszych $k$ pozycji akceptowanych, ignorując resztę. Bit powodzenia jest równy $1$ dokładnie wtedy, gdy w~ciągu znalazło się co najmniej $k$ pozycji akceptowanych.
+
+Pętla zawsze wykonuje $n$ iteracji, a~każda decyzja zależna od danych (czy wartość jest mniejsza od $q$, czy dane się już skończyły, co zapisać) jest podejmowana prymitywami stałoczasowymi, bez rozgałęzień. Po wyczerpaniu danych koder nadal odczytuje jakiś element tablicy danych, ale jego wartość jest ignorowana, dzięki czemu odczyt nie wychodzi poza tablicę i~nie wymaga osobnego przypadku. Dekoder analogicznie przy pozycjach niebiorących udziału w~odczycie zapisuje do bieżącej komórki wartość, którą ona już ma.
+
+== Wariant z sortowaniem <sec:sortowanie>
+
+Wariant z~sortowaniem usuwa zależność adresów pamięci od tajnego wzorca akceptacji (sekcja~#ref(<sec:bezpieczenstwo>, supplement: none)). Idea jest następująca: maskę dopełnia się wartościami odrzucanymi do długości będącej potęgą dwójki, po czym przenosi się elementy akceptowane na początek za pomocą sieci sortującej, której struktura zależy tylko od długości. Klucz elementu mówi, czy został odrzucony, więc po sortowaniu wszystkie elementy akceptowane poprzedzają odrzucane. Koder nadpisuje danymi pierwsze $k$ elementów, a~następnie cofa sortowanie, odtwarzając zapisane w~jego trakcie decyzje o~zamianach w~odwrotnej kolejności. Osadzenie się udaje wtedy i~tylko wtedy, gdy $k$-ty element po sortowaniu jest akceptowany. Dekoder sortuje wynik tak samo i~odczytuje pierwsze $k$ elementów, zerując te odrzucone, aby przy niepowodzeniu zwrócony ciąg nie zawierał wartości spoza $ZZ_q$.
+
+Parametr publiczny $theta$ wybiera, czy sortowanie jest niestabilne, czy stabilne. W~wariancie stabilnym remisy między kluczami rozstrzyga pierwotne położenie elementu, więc wynik sortowania jest jednoznaczny. Koder i~dekoder muszą używać tej samej wartości $theta$.
+
+Użyta sieć sortująca to sieć bitoniczna Batchera @batcher-sorting-networks o~$N = 2^L$ wejściach. Liczy ona
+$ Cnt(N) = N / 2 dot (L (L + 1)) / 2 $
+komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$), więc wariant wymaga $Theta(N log^2 N)$ operacji wobec $Theta(n)$ w~wariancie przebiegowym. Dokładną konstrukcję sieci podaje dodatek~#ref(<sec:pseudokod>, supplement: none).
+
+= Bezpieczeństwo w modelach PC i MEM <sec:bezpieczenstwo>
+
+*Wariant przebiegowy (model PC).* Liczba iteracji pętli wynosi $n$, a~jedyne rozgałęzienia, czyli obsługa przypadków $k = 0$ i~$n < k$, zależą od długości publicznych. Wszystkie decyzje zależne od danych realizują prymitywy stałoczasowe. Indeks, pod którym odczytywana (przy kodowaniu) lub zapisywana (przy dekodowaniu) jest tablica danych, zależy jednak od liczby dotąd napotkanych pozycji akceptowanych, czyli od tajnego wzorca akceptacji, więc wzorzec dostępów do tej tablicy ujawnia informację. Wariant jest odporny w~modelu PC, ale nie na ataki przez pamięć podręczną.
+
+*Wariant z sortowaniem (model MEM).* Rozgałęzienia zależą tylko od $k$, $n$ (a~więc $N$) i~$theta$, a~liczba iteracji zależy tylko od $N$. Sieć sortująca jest wyznaczona wyłącznie przez $N$, więc adresy elementów porównywanych w~każdym kroku są publiczne. Zapis i~odczyt decyzji o~zamianach przebiega w~z~góry ustalonej kolejności, a~dane są kopiowane na początek ciągu pod stałymi adresami. Wartości tajne wpływają wyłącznie na bity decyzji i~na treść tablic, przetwarzane prymitywami stałoczasowymi. Wariant jest więc odporny w~modelu MEM, a~zatem także PC.
+
+= Źródła
+
+#bibliography("bibliography.bib", style: "ieee", title: none)
+
+#counter(heading).update(0)
+#set heading(numbering: "A.")
+#show heading.where(level: 1): it => {
+  pagebreak(weak: true)
+  it
+}
+
+= Pseudokod algorytmów <sec:pseudokod>
+
+Dodatek zawiera pseudokod algorytmów opisanych w~sekcji~#ref(<sec:algorytmy>, supplement: none). Obowiązują prymitywy i~oznaczenia z~tej sekcji.
+
+*Wariant przebiegowy.* @alg:encode i~@alg:decode realizują selekcję "pierwsze $k$ pozycji akceptowanych". Zmienna $j$ jest licznikiem osadzonych lub odczytanych elementów danych. Gdy dane się skończą, odczyt $d[s]$ dotyczy ostatniego elementu tablicy, a~jego wartość jest ignorowana, więc odczyt nigdy nie wychodzi poza tablicę i~nie wymaga rozgałęzienia. Bit $ok$ ma wartość $1$ dokładnie wtedy, gdy osadzono wszystkie $k$ elementów. W~dekoderze, gdy pozycja nie niesie danych, do $d[s]$ zapisywana jest wartość, którą ta komórka już ma. Pozycje akceptowane po pierwszych $k$ pochodzą z~maski i~nie niosą danych.
 
 #figure(
   alg[
@@ -258,17 +300,7 @@ Algorytmy $EncodePcSec$ (@alg:encode) i~$DecodePcSec$ (@alg:decode) realizują s
   supplement: [Algorytm],
 ) <alg:decode>
 
-*Osadzanie.* Gdy dane się skończą, odczyt $d[s]$ dotyczy ostatniego elementu tablicy, a~jego wartość jest ignorowana, więc odczyt nigdy nie wychodzi poza tablicę i~nie wymaga rozgałęzienia. Bit $ok$ ma wartość $1$ dokładnie wtedy, gdy osadzono wszystkie $k$ elementów.
-
-*Odczyt.* Gdy pozycja nie niesie danych, dekoder zapisuje do $d[s]$ wartość, którą ta komórka już ma. Pozycje akceptowane po pierwszych $k$ pochodzą z~maski i~nie niosą danych.
-
-== Wariant z sortowaniem <sec:sortowanie>
-
-Wariant z~sortowaniem usuwa zależność adresów od tajnego wzorca akceptacji (sekcja~#ref(<sec:bezpieczenstwo>, supplement: none)): pozycje akceptowane są przenoszone na początek ciągu siecią sortującą o~stałej strukturze, tam nadpiszemy je danymi, a~następnie odwrócimy sortowanie.
-
-*Sieć bitoniczna.* Niech $N = 2^L$. Ciąg komparatorów $Cmp(N)$ zbudujemy następująco. Dla etapów $t = 1, dots, L$, kroków $r = 0, dots, t - 1$ i~pozycji $i = 0, dots, N - 1$ (pętle zagnieżdżone w~tej kolejności), przy $K = 2^t$ i~$J = 2^(t-1-r)$, dla każdego $i$ z~$i band J = 0$ dołączymy parę $(i, i + J)$, gdy $i band K = 0$, a~parę $(i + J, i)$ w~przeciwnym razie. Para $(a, b)$ oznacza komparator zapewniający, że klucz na pozycji $a$ nie jest większy od klucza na pozycji $b$. Jest to sieć Batchera @batcher-sorting-networks. Zależy ona wyłącznie od $N$ i~liczy
-$ Cnt(N) = abs(Cmp(N)) = N / 2 dot (L (L + 1)) / 2 $
-komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$).
+*Sieć bitoniczna.* Niech $N = 2^L$. Ciąg komparatorów $Cmp(N)$ zbudujemy następująco. Dla etapów $t = 1, dots, L$, kroków $r = 0, dots, t - 1$ i~pozycji $i = 0, dots, N - 1$ (pętle zagnieżdżone w~tej kolejności), przy $K = 2^t$ i~$J = 2^(t-1-r)$, dla każdego $i$ z~$i band J = 0$ dołączymy parę $(i, i + J)$, gdy $i band K = 0$, a~parę $(i + J, i)$ w~przeciwnym razie. Para $(a, b)$ oznacza komparator zapewniający, że klucz na pozycji $a$ nie jest większy od klucza na pozycji $b$. Jest to sieć Batchera @batcher-sorting-networks. Zależy ona wyłącznie od $N$, a~jej długość oznaczamy $Cnt(N) = abs(Cmp(N))$ (wartość podano w~sekcji~#ref(<sec:sortowanie>, supplement: none)).
 
 *Klucze i sortowanie.* Kluczem elementu $x_i$ jest bit odrzucenia $not CtLt(x_i, q)$, więc sortowanie niemalejące przenosi elementy akceptowane na początek. @alg:sort sortuje ciąg i~zapisuje transkrypt decyzji o~zamianach, a~@alg:unsort odtwarza z~niego permutację odwrotną. W~wariancie stabilnym ($theta = 1$) klucz jest rozszerzany o~pierwotny indeks elementu, więc komparatory porządkują pary leksykograficznie i~wynik sortowania jest jednoznaczny.
 
@@ -281,7 +313,9 @@ komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$).
     #L(0)[*dla* kolejnych par $(a, b)$ ciągu $Cmp(N)$ *wykonaj*]
     #L(1)[$r_a arrow.l not CtLt(x[a], q)$; $r_b arrow.l not CtLt(x[b], q)$ #cm[bity odrzucenia]]
     #L(1)[$g arrow.l r_a and not r_b$ #cm[klucz lewy większy od prawego]]
-    #L(1)[*jeżeli* $theta = 1$ *to* $g arrow.l g or (CtEq(r_a, r_b) and CtLt(tau[b], tau[a]))$ #cm[rozstrzygnięcie remisów]]
+    #L(
+      1,
+    )[*jeżeli* $theta = 1$ *to* $g arrow.l g or (CtEq(r_a, r_b) and CtLt(tau[b], tau[a]))$ #cm[rozstrzygnięcie remisów]]
     #L(1)[$CtSwap(g, x[a], x[b])$]
     #L(1)[*jeżeli* $theta = 1$ *to* $CtSwap(g, tau[a], tau[b])$]
     #L(1)[$T[t] arrow.l g$; $t arrow.l t + 1$]
@@ -346,26 +380,9 @@ komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$).
   supplement: [Algorytm],
 ) <alg:decmem>
 
-*Koszt.* Wariant wykonuje $Cnt(N)$ komparatorów, czyli $Theta(N log^2 N)$ operacji, wobec $Theta(n)$ w~wariancie przebiegowym.
+= Dowody twierdzenia 1 i wniosku 1 <sec:dowod>
 
-= Bezpieczeństwo w modelach PC i MEM <sec:bezpieczenstwo>
-
-*Wariant przebiegowy (model PC).* Liczba iteracji pętli wynosi $n$, a~jedyne rozgałęzienia (przypadki $k = 0$ i~$n < k$) zależą od długości publicznych. Wszystkie decyzje zależne od danych realizują prymitywy $CtLt$, $CtEq$ i~$CtSelect$. Indeks $s$ zależy jednak od licznika $j$, a~więc od tajnego wzorca akceptacji, więc wzorzec dostępów do $d$ ujawnia informację. Wariant jest odporny w~modelu PC, ale nie na ataki przez pamięć podręczną.
-
-*Wariant z sortowaniem (model MEM).* Rozgałęzienia zależą tylko od $k$, $n$ (a~więc $N$) i~$theta$, a~liczba iteracji wynosi $Cnt(N)$. Ciąg $Cmp(N)$ zależy tylko od $N$, więc adresy $a$ i~$b$ w~odczytach i~zapisach $x$ i~$tau$ są publiczne. Transkrypt jest czytany i~zapisywany sekwencyjnie, a~dane są kopiowane do $x[0..k)$ pod publicznymi adresami. Wartości tajne wpływają tylko na bity $g$ i~$ok$ oraz treść tablic, przetwarzane przez prymitywy stałoczasowe. Wariant jest więc odporny w~modelu MEM, a~zatem także PC.
-
-Transkrypt $T$ jest funkcją wzorca akceptacji maski, a~więc wartością tajną: należy go wyzerować po użyciu. Dowolną sieć sortującą o~stałej strukturze, zależną tylko od $N$ i~porządkującą klucze niemalejąco, można zastosować zamiast sieci bitonicznej, a~uzasadnienia pozostają bez zmian.
-
-= Źródła
-
-#bibliography("bibliography.bib", style: "ieee", title: none)
-
-#counter(heading).update(0)
-#set heading(numbering: "A.")
-
-= Dowód twierdzenia 1 <sec:dowod>
-
-Dowód ma cztery etapy. Nazwy twierdzeń Lean pod lematami pochodzą z~repozytorium #link("https://github.com/Le-Maz/pq-pake"). Najpierw opisujemy osadzanie i~odczyt na pojedynczych współrzędnych (lematy~1--3). Z~nich wyprowadzamy własności schematu $"Enc"_sigma$ (lemat~4). Potem zliczamy: pary $(d, m)$ prowadzące do ustalonego wyniku (lemat~5) oraz maski, dla których osadzenie zawodzi (lemat~6). Na końcu zamieniamy liczności na prawdopodobieństwa (lemat~7 i~twierdzenie~1). Wszędzie $sigma$ jest dowolną selekcją, a~$p = (p_0, dots, p_(k-1))$ ciągiem pozycji.
+Nazwy twierdzeń Lean pod lematami pochodzą z~repozytorium #link("https://github.com/Le-Maz/pq-pake"). Lematy~1--3 opisują osadzanie i~odczyt, lemat~4 własności schematu $"Enc"_sigma$, lematy~5--6 zliczają pary $(d, m)$ i~maski z~niepowodzeniem, a~lemat~7 i~twierdzenie~1 zamieniają liczności na prawdopodobieństwa. Wszędzie $sigma$ jest dowolną selekcją, a~$p = (p_0, dots, p_(k-1))$ ciągiem pozycji.
 
 *Własności osadzania i odczytu.*
 
@@ -421,7 +438,9 @@ Dowód ma cztery etapy. Nazwy twierdzeń Lean pod lematami pochodzą z~repozytor
   - (d) W~przypadku (b), jeśli $sigma(alpha(y)) = p'$, to $sigma(alpha(m)) = p'$ i~$y = Emb_(p') (d, m)$.
   - (e) W~przypadku (d) jest $d = Rd_(p') (y)$. W~szczególności $"Dec"_sigma ("Enc"_sigma (d, m)) = d$.
 
-  #lean("encode_eq_none_iff, encode_eq_some, exists_of_encode_eq_some, count_of_encode_eq_some, encode_eq_some_unique, eq_readOut_of_encode")
+  #lean(
+    "encode_eq_none_iff, encode_eq_some, exists_of_encode_eq_some, count_of_encode_eq_some, encode_eq_some_unique, eq_readOut_of_encode",
+  )
 ]
 
 #proof[
@@ -494,7 +513,7 @@ Dowód ma cztery etapy. Nazwy twierdzeń Lean pod lematami pochodzą z~repozytor
 ]
 
 #proof[
-  Para $(d, m)$ ma rozkład jednostajny na zbiorze o~mocy $q^k dot 2^(b n)$, więc każda para ma prawdopodobieństwo $1 / (q^k dot 2^(b n))$. Prawdopodobieństwo zdarzenia $Y = r$ jest sumą tych prawdopodobieństw po~parach $(x, m)$ z~$"Enc"_sigma (x, m) = r$.
+  Każda para $(x, m)$ ma prawdopodobieństwo $1 / (q^k dot 2^(b n))$, a~zdarzenie $Y = r$ jest sumą po~parach z~$"Enc"_sigma (x, m) = r$.
 ]
 
 *Dowód twierdzenia 1.*
@@ -508,14 +527,67 @@ Dowód ma cztery etapy. Nazwy twierdzeń Lean pod lematami pochodzą z~repozytor
   $ Pr[Y = y] = 1 / q^k dot 1 / 2^(b n) dot q^k = 2^(-b n). $
 ]
 
+*Odległość wariacyjna.*
+
+Lematy~8--10 opisują rozkład jednostajny $Q$, odsetek masek z~niepowodzeniem i~ogólny rachunek odległości wariacyjnej na $V union {bot}$. Punkt~1 wniosku~1 jest sformalizowany w~Lean, a~punkty 2--4 nie.
+
+#lemma(8, title: [rozkład jednostajny jako rozkład na $W^n union {bot}$])[
+  Niech $Q$ będzie rozkładem jednostajnym na $W^n$, traktowanym jako rozkład na $W^n union {bot}$. Wtedy $Q(bot) = 0$ i~$Q(y) = 2^(-b n)$ dla każdego $y in W^n$.
+
+  #lean("uniformMasks_none, uniformMasks_some")
+]
+
+#proof[
+  Z~definicji $Q(bot) = 0$, a~$abs(W^n) = 2^(b n)$.
+]
+
+#lemma(9, title: [odsetek masek z niepowodzeniem])[
+  $ abs({m in W^n : wt(alpha(m)) < k}) dot 2^(-b n) = delta. $
+
+  #lean("card_pattern_count_lt_div, card_pattern_count_lt_nat")
+]
+
+#proof[
+  Wynika z~lematu~6 po~pomnożeniu przez $2^(-b n)$.
+]
+
+#lemma(10, title: [odległość wariacyjna na $V union {bot}$])[
+  Niech $V$ będzie zbiorem skończonym, $P$ i~$U$ rozkładami na $V union {bot}$, $E subset.eq V$ oraz $a, f in RR$, przy czym $a gt.eq 0$. Jeśli
+
+  - $P(bot) = f$ i~$U(bot) = 0$,
+  - $P(y) = 0$ dla $y in E$ i~$P(y) = a$ dla $y in V without E$,
+  - $U(y) = a$ dla każdego $y in V$,
+  - $abs(E) dot a = f$,
+
+  to $TV(P, U) = f$.
+
+  #lean("tvDistance_option_of_masses")
+]
+
+#proof[
+  W~sumie $1 / 2 sum_x abs(P(x) - U(x))$ każdy $y in E$ wnosi $a$, każdy $y in V without E$ zero, a~$bot$ wnosi $f$. Razem jest to $abs(E) dot a + f = 2 f$, więc $TV(P, U) = f$.
+]
+
 *Dowód wniosku 1.*
 
 #proof[
-  _Punkty 1 i~2._ Z~punktów 2 i~3 twierdzenia~1 jest $Pr[B = 1] = sum_(y in M_k) Pr[Y = y] = abs(M_k) dot 2^(-b n)$, a~z~punktu 1 jest $Pr[B = 1] = 1 - Pr[Y = bot] = 1 - delta$. Dla $y in M_k$ jest więc $P(y) = 2^(-b n) / Pr[B = 1] = 1 / abs(M_k)$, a~dla $y in.not M_k$ jest $P(y) = 0$.
+  _Punkt 1._ Stosujemy lemat~10 dla $V = W^n$, $P = P_Y$, $U = Q$, $E = W^n without M_k = {y : wt(alpha(y)) < k}$, $a = 2^(-b n)$ i~$f = delta$. Założenia lematu są spełnione:
 
-  _Punkt 3._ Dla $y in M_k$ jest $P(y) = 1 / abs(M_k) gt.eq 2^(-b n) = Q(y)$, a~dla $y in.not M_k$ jest $P(y) = 0$. Z~punktu 1 jest $delta = 1 - abs(M_k) / 2^(b n) = Q(W^n without M_k)$. Dla $A = M_k$ jest $P(A) - Q(A) = delta$, więc $TV(P, Q) gt.eq delta$. Dla dowolnego $A$ różnica $P - Q$ jest nieujemna na $M_k$, a~$Q - P$ niedodatnia na $M_k$, więc
+  - $a gt.eq 0$ jest oczywiste,
+  - $P_Y (bot) = delta$ z~twierdzenia~1 (punkt~1), a~$Q(bot) = 0$ z~lematu~8,
+  - $P_Y (y) = 0$ dla $y in E$ z~twierdzenia~1 (punkt~3) i~$P_Y (y) = 2^(-b n) = a$ dla $y in V without E = M_k$ z~twierdzenia~1 (punkt~2),
+  - $Q(y) = a$ dla $y in V$ z~lematu~8,
+  - $abs(E) dot a = delta = f$ z~lematu~9.
+
+  Zatem $TV(P_Y, Q) = delta$.
+
+  #lean("Selection.tvDistance_encode_pmf_uniform")
+
+  _Postać sumy._ Wyraz sumy z~lematu~6 podzielony przez $2^(b n)$ równa się $(q / 2^b)^t (1 - q / 2^b)^(n - t)$. Ten rachunek nie jest sformalizowany: Lean dowodzi równości z~$delta$ w~postaci z~lematu~6.
+
+  _Punkty 2 i~3._ Z~punktów 2 i~3 twierdzenia~1 jest $Pr[B = 1] = sum_(y in M_k) Pr[Y = y] = abs(M_k) dot 2^(-b n)$, a~z~punktu 1 jest $Pr[B = 1] = 1 - Pr[Y = bot] = 1 - delta$. Dla $y in M_k$ jest więc $P(y) = 2^(-b n) / Pr[B = 1] = 1 / abs(M_k)$, a~dla $y in.not M_k$ jest $P(y) = 0$.
+
+  _Punkt 4._ Dla $y in M_k$ jest $P(y) = 1 / abs(M_k) gt.eq 2^(-b n) = Q(y)$, a~dla $y in.not M_k$ jest $P(y) = 0$. Z~punktu 2 jest $delta = 1 - abs(M_k) / 2^(b n) = Q(W^n without M_k)$. Dla $A = M_k$ jest $P(A) - Q(A) = delta$, więc $TV(P, Q) gt.eq delta$. Dla dowolnego $A$ różnica $P - Q$ jest nieujemna na $M_k$, a~$Q - P$ niedodatnia na $M_k$, więc
   $ P(A) - Q(A) lt.eq sum_(y in M_k) (P(y) - Q(y)) = delta, quad Q(A) - P(A) lt.eq Q(W^n without M_k) = delta. $
   Zatem $TV(P, Q) = delta$.
-
-  _Postać sumy._ Wyraz sumy z~lematu~6 podzielony przez $2^(b n)$ równa się $(q / 2^b)^t (1 - q / 2^b)^(n - t)$. Jest to prawdopodobieństwo, że w~jednostajnej masce, w~której każda pozycja jest akceptowana niezależnie z~prawdopodobieństwem $q / 2^b$, jest dokładnie $t$ pozycji akceptowanych.
 ]
