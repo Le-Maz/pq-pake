@@ -23,6 +23,9 @@
 #let ok = $"ok"$
 #let wt = math.op("wt")
 #let band = math.class("binary", "&")
+#let Emb = math.op("Emb")
+#let Rd = math.op("Rd")
+#let lean(name) = h(0.5em) + text(size: 0.85em, fill: luma(100))[(Lean: #raw(name))]
 
 #let env(name, body, title: none) = block(width: 100%)[*#name#if title != none [ (#title)].* #body]
 #let theorem(n, body, title: none) = env("Twierdzenie " + str(n), body, title: title)
@@ -78,18 +81,18 @@ Dokument opisuje zadanie odwrotne: elementy $ZZ_q$ o~rozkładzie jednostajnym, n
 
 == Idea
 
-Procedura korzysta z~_maski_ $m in W^n$, czyli ciągu losowych liczb 12-bitowych. Dane są wpisywane na pewnych pozycjach, które próbkowanie z~odrzuceniem zaakceptowałoby w~masce, a~pozostałe pozycje są kopiowane z~maski bez zmian. Wynik ma więc ten sam wzorzec akceptacji co maska, a~dekoder odtwarza pozycje danych wyłącznie z~tego wzorca.
+Procedura w sekcji~#ref(<sec:koncepcja>, supplement: none) korzysta z~_maski_ $m in W^n$, czyli ciągu losowych liczb 12-bitowych. Dane są wpisywane na pewnych pozycjach, które próbkowanie z~odrzuceniem zaakceptowałoby w~masce, a~pozostałe pozycje są kopiowane z~maski bez zmian. Wynik ma więc ten sam wzorzec akceptacji co maska, a~dekoder odtwarza pozycje danych wyłącznie z~tego wzorca.
 
-Sekcja~#ref(<sec:koncepcja>, supplement: none) opisuje koncepcję abstrakcyjnie, z~przykładem i~dowodem rozkładu wyniku. Sekcja~#ref(<sec:algorytmy>, supplement: none) podaje dwa warianty realizacji:
+Sekcja~#ref(<sec:algorytmy>, supplement: none) podaje dwa warianty realizacji:
 
-- wariant przebiegowy: dane trafiają na pierwsze $k$ pozycji akceptowanych, w~jednym przebiegu po ciągu,
-- wariant z~sortowaniem: pozycje wyznacza sieć sortująca, co daje stały wzorzec dostępów do pamięci kosztem większej złożoności.
+- wariant przebiegowy: dane trafiają na pierwsze $k$ pozycji akceptowanych,
+- wariant z~sortowaniem: pozycje wyznacza sieć sortująca, co daje stały wzorzec dostępów do pamięci.
 
-Rozkład wyniku zależy tylko od kilku cech wyboru pozycji, więc oba warianty mają taką samą jakość statystyczną. Osadzenie jest możliwe tylko wtedy, gdy maska zawiera co najmniej $k$ pozycji akceptowanych. W~przeciwnym razie algorytm zwraca bit powodzenia $0$, a~wywołujący musi użyć nowej maski.
+Osadzenie jest możliwe tylko wtedy, gdy maska zawiera co najmniej $k$ pozycji akceptowanych. W~przeciwnym razie algorytm zwraca bit powodzenia $0$, a~wywołujący musi użyć nowej maski.
 
 == Model bezpieczeństwa
 
-Dane $d$, maska $m$ i~wynik $y$ są tajne. Publiczne są wyłącznie długości $n = |m|$, $k = |d|$ i~parametry wariantu. Rozważa się dwa modele odporności.
+Dane $d$, maska $m$ i~wynik $y$ są tajne. Publiczne są wyłącznie długości $n = |m|$, $k = |d|$ i~parametry wariantu. Rozważymy dwa modele odporności.
 
 - *Model PC* (ang. _program counter_) @pc-sec: ciąg wykonywanych instrukcji, w~tym rozgałęzienia i~liczba iteracji pętli, nie zależy od tajnych wartości.
 - *Model MEM*: spełniony jest model PC, a~dodatkowo adresy wszystkich dostępów do pamięci nie zależą od tajnych wartości. Chroni to przed atakami przez pamięć podręczną.
@@ -102,9 +105,9 @@ Rozkład wyniku zależy tylko od kilku cech wyboru pozycji na dane, więc to one
 
 == Oznaczenia pojęciowe
 
-Niech $W = {0, 1, dots, 2^b - 1}$ i~$q lt.eq 2^b$. W~ML-KEM jest $b = 12$ i~$q = 3329$, a~w~przykładzie poniżej $b = 3$ i~$q = 5$. Dowody nie korzystają z~konkretnych wartości $b$ i~$q$.
+Niech $W = {0, 1, dots, 2^b - 1}$ i~$0 < q lt.eq 2^b$. W~ML-KEM jest $b = 12$ i~$q = 3329$, a~w~przykładzie poniżej $b = 3$ i~$q = 5$. Dowody nie korzystają z~konkretnych wartości $b$ i~$q$.
 
-Pozycję $i$ ciągu $x in W^n$ nazywa się _akceptowaną_, gdy $x_i < q$, a~w~przeciwnym razie _odrzucaną_. _Wzorcem akceptacji_ ciągu $x$ jest wektor $alpha(x) in {0, 1}^n$, w~którym $alpha_i (x) = 1$ wtedy i~tylko wtedy, gdy $x_i < q$. Liczbę jedynek w~$alpha$ oznacza się $wt(alpha)$, a~przez $NonRej(x)$ podciąg elementów akceptowanych, w~kolejności występowania (wyjście próbkowania z~odrzuceniem). Dla ustalonego $k$ niech
+Pozycję $i$ ciągu $x in W^n$ nazwiemy _akceptowaną_, gdy $x_i < q$, a~w~przeciwnym razie _odrzucaną_. _Wzorcem akceptacji_ ciągu $x$ jest wektor $alpha(x) in {0, 1}^n$, w~którym $alpha_i (x) = 1$ wtedy i~tylko wtedy, gdy $x_i < q$. Liczbę jedynek w~$alpha$ oznaczymy $wt(alpha)$, a~przez $NonRej(x)$ podciąg elementów akceptowanych, w~kolejności występowania (wyjście próbkowania z~odrzuceniem). Dla ustalonego $k$ niech
 $ M_k = {x in W^n : wt(alpha(x)) gt.eq k}. $
 
 Dla rozkładów $P$ i~$Q$ na zbiorze skończonym $X$ odległością wariacyjną (TV, ang. _total variation_) jest
@@ -113,25 +116,36 @@ $ TV(P, Q) = max_(A subset.eq X) abs(P(A) - Q(A)). $
 == Selekcja i schemat osadzania
 
 #env("Definicja 1", title: [selekcja])[
-  _Selekcją_ nazywa się funkcję $sigma$, która wzorcowi $alpha in {0, 1}^n$ przypisuje albo symbol $bot$, albo ciąg $(p_0, dots, p_(k-1))$ parami różnych pozycji, takich że $alpha_(p_j) = 1$ dla każdego $j$. Selekcja spełnia dwa warunki:
+  _Selekcją_ nazwiemy funkcję $sigma$, która wzorcowi $alpha in {0, 1}^n$ przypisuje albo symbol $bot$, albo ciąg $p = (p_0, dots, p_(k-1))$ pozycji ze~zbioru ${0, dots, n - 1}$. Selekcja spełnia trzy warunki:
 
-  - (S1) wartość $sigma(alpha)$ zależy wyłącznie od wzorca $alpha$, a~nie od wartości elementów maski,
-  - (S2) $sigma(alpha) = bot$ wtedy i~tylko wtedy, gdy $wt(alpha) < k$.
+  - (S1) pozycje $p_0, dots, p_(k-1)$ są parami różne,
+  - (S2) $alpha_(p_j) = 1$ dla każdego $j$,
+  - (S3) $sigma(alpha) = bot$ wtedy i~tylko wtedy, gdy $wt(alpha) < k$.
+
+  Argumentem $sigma$ jest wyłącznie wzorzec $alpha$, więc wybór pozycji nie zależy od wartości elementów maski.
 ]
 
-Dla selekcji $sigma$ określa się schemat $"Enc"_sigma (d, m)$ i~dekoder $"Dec"_sigma (y)$.
+#env("Definicja 2", title: [osadzenie i odczyt])[
+  Niech $p = (p_0, dots, p_(k-1))$ będzie ciągiem pozycji. Dla $d in ZZ_q^k$ i~$m in W^n$ _osadzenie_ $Emb_p (d, m) in W^n$ powstaje z~$m$ przez kolejne zapisanie $d_0$ na pozycji $p_0$, $d_1$ na pozycji $p_1$ itd. Elementy $ZZ_q$ utożsamiamy przy tym z~liczbami $0, dots, q - 1$ ze~zbioru $W$. _Odczyt_ $Rd_p (y) in ZZ_q^k$ z~ciągu $y in W^n$ ma współrzędne $(Rd_p (y))_j = y_(p_j) mod q$.
+]
 
-- $"Enc"_sigma (d, m)$: niech $P = sigma(alpha(m))$. Jeśli $P = bot$, schemat zwraca $(m, 0)$. W~przeciwnym razie zwraca $(y, 1)$, gdzie $y_(p_j) = d_j$ dla $j = 0, dots, k - 1$, a~$y_i = m_i$ dla pozostałych pozycji.
-- $"Dec"_sigma (y)$: niech $(p_0, dots, p_(k-1)) = sigma(alpha(y))$. Dekoder zwraca $(y_(p_0), dots, y_(p_(k-1)))$.
+Dla selekcji $sigma$ określimy schemat $"Enc"_sigma (d, m)$ i~dekoder $"Dec"_sigma (y)$.
+
+- $"Enc"_sigma (d, m)$: niech $p = sigma(alpha(m))$. Jeśli $p = bot$, schemat zwraca $bot$. W~przeciwnym razie zwraca $Emb_p (d, m)$.
+- $"Dec"_sigma (y)$: niech $p = sigma(alpha(y))$. Jeśli $p = bot$, dekoder zwraca $bot$. W~przeciwnym razie zwraca $Rd_p (y)$.
+
+Wynik $bot$ odpowiada bitowi $ok = 0$ z~sekcji~#ref(<sec:algorytmy>, supplement: none). Ciąg zwracany wtedy przez algorytmy (maska lub zera) jest odrzucany i~nie występuje w~analizie. Zdarzenie $ok = 1$ oznacza $"Enc"_sigma (d, m) != bot$. Na pozycjach wybranych przez $sigma(alpha(y))$ jest $y_(p_j) < q$, więc odczyt zwraca po prostu $(y_(p_0), dots, y_(p_(k-1)))$.
 
 Wszystkie poniższe stwierdzenia dotyczą zdarzenia $ok = 1$. Koncepcja opiera się na czterech cechach:
 
-+ pozycje na dane wybiera się wyłącznie na podstawie wzorca akceptacji maski (S1),
-+ dane są mniejsze od $q$ i~trafiają na pozycje akceptowane, a~reszta jest kopiowana z~maski, więc wzorzec akceptacji wyniku jest taki sam jak maski,
-+ wybrane pozycje są parami różne,
-+ osadzenie zawodzi dokładnie wtedy, gdy pozycji akceptowanych jest mniej niż $k$ (S2).
++ pozycje na dane wybierzemy wyłącznie na podstawie wzorca akceptacji maski, \ więc dekoder odtwarza je z~samego $y$ (lemat~4),
++ dane są mniejsze od $q$ i~trafiają na pozycje akceptowane, a~reszta jest kopiowana z~maski, \ więc wzorzec akceptacji wyniku jest taki sam jak maski (lemat~2),
++ wybrane pozycje są parami różne (S1), więc każdy wynik ma jednakową liczbę przeciwobrazów (lemat~5),
++ osadzenie zawodzi dokładnie wtedy, gdy pozycji akceptowanych jest mniej niż $k$ (S3).
 
-Pierwsza cecha pozwala dekoderowi odtworzyć pozycje danych z~samego $y$, trzecia daje jednakową liczbę przeciwobrazów każdego wyniku, a~czwarta opisuje błąd kodowania. Sposób wyboru pozycji spośród akceptowanych jest dowolny, byleby spełniał (S1) i~(S2).
+Lematy użyte w~tych uzasadnieniach i~dowód twierdzenia~1 podano w~dodatku~#ref(<sec:dowod>, supplement: none).
+
+Sposób wyboru pozycji spośród akceptowanych jest dowolny, byleby spełniał (S1)--(S3). Gdyby $sigma$ zależała od wartości elementów maski, a~nie tylko od wzorca, punkt~(d) lematu~4 przestałby zachodzić.
 
 == Przykład
 
@@ -148,72 +162,48 @@ Niech $b = 3$, $q = 5$, $n = 6$, $k = 3$, a~$sigma$ wybiera pierwsze $k$ pozycji
   [$y_i$], [6], [3], [7], [0], [4], [5],
 ))
 
-Wzorzec $alpha(m) = (0, 1, 0, 1, 1, 0)$ ma $wt = 3 gt.eq k$, więc $P = (1, 3, 4)$. Wpisanie $d$ na te pozycje daje $y = (6, 3, 7, 0, 4, 5)$ o~tym samym wzorcu akceptacji. Dekoder wyznacza te same pozycje i~czyta $(3, 0, 4) = d$. Dla maski $m' = (6, 2, 7, 4, 5, 7)$ jest $wt(alpha(m')) = 2 < 3$, więc schemat zwraca $ok = 0$.
+Wzorzec $alpha(m) = (0, 1, 0, 1, 1, 0)$ ma $wt = 3 gt.eq k$, więc $P = (1, 3, 4)$. Wpisanie $d$ na te pozycje daje $y = (6, 3, 7, 0, 4, 5)$ o~tym samym wzorcu akceptacji, z~którego dekoder odczytuje $(3, 0, 4) = d$. Dla maski $m' = (6, 2, 7, 4, 5, 7)$ jest $wt(alpha(m')) = 2 < 3$, więc schemat zwraca $ok = 0$.
 
 _Rozkład w przykładzie._ Pozycje są akceptowane niezależnie z~prawdopodobieństwem $p = 5 / 8$, więc
 $ abs(M_3) = sum_(t=3)^6 binom(6, t) 5^t 3^(6-t) = 223750, $
 przy $8^6 = 262144$ wszystkich masek. Dla każdego $y in M_3$ istnieje $5^3 = 125$ par $(d, m)$ dających ten wynik: dane są wyznaczone jednoznacznie, a~maska ma dowolną wartość z~$ZZ_5$ na każdej z~pozycji $P$. Wynik jest więc jednostajny na~$M_3$, a~jego odległość od rozkładu jednostajnego na~$W^6$ wynosi $1 - 223750 / 262144 approx 0.146$. Uogólnia to poniższe twierdzenie.
 
-== Dowód rozkładu wyniku
-
-#lemma(1, title: [zachowanie wzorca])[
-  Jeśli $"Enc"_sigma (d, m) = (y, 1)$, to $alpha(y) = alpha(m)$. W~konsekwencji $sigma(alpha(y)) = sigma(alpha(m))$ oraz $"Dec"_sigma (y) = d$.
-]
-
-#proof[
-  Niech $P = sigma(alpha(m)) = (p_0, dots, p_(k-1))$. Poza pozycjami $p_j$ zachodzi $y_i = m_i$, więc $alpha_i (y) = alpha_i (m)$. Na pozycji $p_j$ jest $alpha_(p_j)(m) = 1$ z~definicji selekcji oraz $y_(p_j) = d_j < q$, więc $alpha_(p_j)(y) = 1$. Zatem $alpha(y) = alpha(m)$. Z~(S1) selekcja dla $y$ daje ten sam ciąg $P$, więc dekoder czyta $y_(p_j) = d_j$.
-]
-
-#lemma(2, title: [przeciwobraz])[
-  Dla każdego $y in M_k$ istnieje dokładnie $q^k$ par $(d, m) in ZZ_q^k times W^n$ takich, że $"Enc"_sigma (d, m) = (y, 1)$. Dla $y in.not M_k$ nie istnieje żadna taka para.
-]
-
-#proof[
-  Z~(S2) wynika, że $"Enc"_sigma (d, m) = (dot, 1)$ wtedy i~tylko wtedy, gdy $m in M_k$, a~z~lematu~1 wtedy także $y in M_k$. Dla $y in.not M_k$ nie ma więc żadnej pary.
-
-  Niech $y in M_k$ i~$P = sigma(alpha(y)) = (p_0, dots, p_(k-1))$. Jeśli $"Enc"_sigma (d, m) = (y, 1)$, to z~lematu~1 selekcja dla $m$ daje ten sam $P$, a~z~definicji schematu $d_j = y_(p_j)$ oraz $m_i = y_i$ dla $i in.not P$. Wartość $m_(p_j)$ jest dowolnym elementem $ZZ_q$, bo $alpha_(p_j)(m) = 1$.
-
-  Odwrotnie, niech $d_j = y_(p_j) in ZZ_q$ (bo $alpha_(p_j)(y) = 1$), a~$m$ zgadza się z~$y$ poza pozycjami $P$ i~przyjmuje na nich dowolne wartości z~$ZZ_q$. Wtedy $alpha(m) = alpha(y)$, więc z~(S1) selekcja dla $m$ daje $P$. Schemat wpisuje $d_j$ na pozycje $p_j$ i~kopiuje resztę maski, więc wynikiem jest $y$.
-
-  Dane $d$ są wyznaczone jednoznacznie przez $y$, a~pozycje $p_j$ są parami różne, więc maskę można wybrać na $q^k$ sposobów.
-]
+== Rozkład wyniku
 
 #theorem(1, title: [rozkład wyniku])[
-  Niech $d$ i~$m$ będą niezależnymi zmiennymi losowymi o~rozkładzie jednostajnym odpowiednio na $ZZ_q^k$ i~$W^n$, a~$(Y, B) = "Enc"_sigma (d, m)$ dla dowolnej selekcji $sigma$. Wtedy:
+  Niech $d$ i~$m$ będą niezależnymi zmiennymi losowymi o~rozkładzie jednostajnym odpowiednio na $ZZ_q^k$ i~$W^n$, a~$Y = "Enc"_sigma (d, m)$. Dla dowolnej selekcji $sigma$ i
+  $ delta = 2^(-b n) sum_(t=0)^(k-1) binom(n, t) q^t (2^b - q)^(n - t), $
+  zachodzi:
 
-  1. $Pr[B = 1] = abs(M_k) / 2^(b n)$,
-  2. przy warunku $B = 1$ zmienna $Y$ ma rozkład jednostajny na $M_k$,
-  3. jeśli $P$ jest rozkładem $Y$ przy warunku $B = 1$, a~$Q$ rozkładem jednostajnym na $W^n$, to
-    $ TV(P, Q) = 1 - abs(M_k) / 2^(b n) = sum_(t=0)^(k-1) binom(n, t) p^t (1 - p)^(n - t), quad p = q / 2^b. $
+  1. $Pr[Y = bot] = delta$,
+  2. $Pr[Y = y] = 2^(-b n)$ dla każdego $y in M_k$,
+  3. $Pr[Y = y] = 0$ dla każdego $y in W^n without M_k$.
+
 ]
 
-#proof[
-  _Punkt 1._ Z~(S2) wynika, że $B = 1$ wtedy i~tylko wtedy, gdy $m in M_k$, a~maska jest jednostajna na $W^n$.
+Dowód twierdzenia~1 podano w~dodatku~#ref(<sec:dowod>, supplement: none). Jest on sformalizowany w~Lean#footnote[Kod źródłowy: #link("https://github.com/Le-Maz/pq-pake"), przestrzeń nazw `InvRejSampling`.], gdzie rozkład wyniku jest rozkładem na $W^n union {bot}$. Poniższy wniosek wyprowadza z~twierdzenia~1 postać z~odległością wariacyjną i~nie jest sformalizowany.
 
-  _Punkt 2._ Para $(d, m)$ ma rozkład jednostajny na zbiorze o~mocy $q^k dot 2^(b n)$. Z~lematu~2 dla każdego $y in M_k$
-  $ Pr[(Y, B) = (y, 1)] = q^k / (q^k dot 2^(b n)) = 2^(-b n), $
-  co nie zależy od $y$. Po podzieleniu przez $Pr[B = 1]$ otrzymuje się $Pr[Y = y | B = 1] = 1 / abs(M_k)$.
+#env("Wniosek 1")[
+  Niech $k lt.eq n$, więc $M_k != emptyset$. Niech $B = 1$ oznacza zdarzenie $Y != bot$, a~$P$ rozkład $Y$ przy warunku $B = 1$. Jeśli $Q$ jest rozkładem jednostajnym na $W^n$, to:
 
-  _Punkt 3._ Dla $y in M_k$ jest $P(y) = 1 / abs(M_k) gt.eq 2^(-b n) = Q(y)$, a~dla $y in.not M_k$ jest $P(y) = 0$. Niech $delta = 1 - abs(M_k) / 2^(b n) = Q(W^n without M_k)$. Dla $A = M_k$ jest $P(A) - Q(A) = delta$, więc $TV(P, Q) gt.eq delta$. Dla dowolnego $A$ różnica $P - Q$ jest nieujemna na $M_k$, a~$Q - P$ niedodatnia na $M_k$, więc
-  $ P(A) - Q(A) lt.eq sum_(y in M_k) (P(y) - Q(y)) = delta, quad Q(A) - P(A) lt.eq Q(W^n without M_k) = delta. $
-  Zatem $TV(P, Q) = delta$.
-
-  _Postać sumy._ W~jednostajnej masce każda pozycja jest akceptowana niezależnie z~prawdopodobieństwem $p = q / 2^b$, więc liczba pozycji akceptowanych ma rozkład $Bin(n, p)$, a~$delta$ jest prawdopodobieństwem, że jest ich mniej niż $k$.
+  1. $Pr[B = 1] = abs(M_k) / 2^(b n) = 1 - delta$,
+  2. $P$ jest rozkładem jednostajnym na $M_k$,
+  3. $TV(P, Q) = delta = sum_(t=0)^(k-1) binom(n, t) (q / 2^b)^t (1 - q / 2^b)^(n - t)$.
 ]
 
-Kolejność i~wybór konkretnych pozycji akceptowanych wpływają tylko na to, jak dekoder odczytuje dane, a~nie na rozkład wyniku. Gdyby $sigma$ zależała od wartości elementów maski, a~nie tylko od wzorca, lemat~1 przestałby zachodzić.
+Dowód wniosku jest w~dodatku~#ref(<sec:dowod>, supplement: none).
 
-*Wniosek praktyczny.* Parametry $n$ i~$k$ należy dobrać tak, aby $TV(P, Q)$ było pomijalne. Można też losować nową maskę po każdym niepowodzeniu. Wtedy wynik ma dokładnie rozkład jednostajny na $M_k$.
+*Wniosek praktyczny.* Parametry $n$ i~$k$ należy dobrać tak, aby $delta$ było pomijalne. Można też losować nową maskę po każdym niepowodzeniu, wtedy wynik ma dokładnie rozkład jednostajny na $M_k$.
 
 = Algorytmy realizujące koncept <sec:algorytmy>
 
 == Oznaczenia i specyfikacja
 
-Ciągi są indeksowane od zera, $|x|$ oznacza długość $x$, $epsilon$ ciąg pusty, a~$Zeros(n)$ ciąg $n$ zer. Dla algorytmów $b = 12$, a~$c_i (x) = abs(NonRej(x[0..i)))$ jest liczbą pozycji akceptowanych wśród pierwszych $i$ elementów $x$.
+Ciągi są indeksowane od zera, $|x|$ oznacza długość $x$, $epsilon$ ciąg pusty, a~$Zeros(n)$ ciąg $n$ zer. Dla algorytmów $b = 12$.
 
-Zakłada się, że poniższe prymitywy działają w~stałym czasie, bez rozgałęzień zależnych od argumentów i~z~adresami dostępów niezależnymi od argumentów:
+Założymy, że poniższe prymitywy działają w~stałym czasie, bez rozgałęzień zależnych od argumentów i~z~adresami dostępów niezależnymi od argumentów:
 
-- $CtLt(a, b)$ i~$CtEq(a, b)$ zwracają $1$, gdy odpowiednio $a < b$ i~$a = b$, a~w~przeciwnym razie $0$,
+- $CtLt(x, y)$ i~$CtEq(x, y)$ zwracają $1$, gdy odpowiednio $x < y$ i~$x = y$, a~w~przeciwnym razie $0$,
 - $CtSelect(c, x, y)$ zwraca $x$, gdy $c = 1$, a~w~przeciwnym razie $y$,
 - $CtSwap(c, x, y)$ zamienia $x$ i~$y$, gdy $c = 1$. Obie zmienne są zawsze odczytywane i~zapisywane.
 
@@ -268,17 +258,15 @@ Algorytmy $EncodePcSec$ (@alg:encode) i~$DecodePcSec$ (@alg:decode) realizują s
   supplement: [Algorytm],
 ) <alg:decode>
 
-*Osadzanie.* Bit $h$ wskazuje, czy zostały jeszcze dane do osadzenia, a~bit $u$, czy bieżąca pozycja ma zostać nadpisana daną: tylko gdy $m[i] < q$ i~$h = 1$. W~przeciwnym razie zostaje wartość maski. Gdy dane się skończą, odczyt $d[s]$ dotyczy ostatniego elementu tablicy i~jego wartość jest ignorowana, więc odczyt nigdy nie wychodzi poza tablicę i~nie wymaga rozgałęzienia. Bit $ok$ ma wartość $1$ dokładnie wtedy, gdy osadzono wszystkie $k$ elementów.
+*Osadzanie.* Gdy dane się skończą, odczyt $d[s]$ dotyczy ostatniego elementu tablicy, a~jego wartość jest ignorowana, więc odczyt nigdy nie wychodzi poza tablicę i~nie wymaga rozgałęzienia. Bit $ok$ ma wartość $1$ dokładnie wtedy, gdy osadzono wszystkie $k$ elementów.
 
-*Odczyt.* Dekoder dla każdej pozycji sprawdza, czy zostałaby zaakceptowana. Jeśli tak i~w~$d$ jest jeszcze miejsce, kopiuje wartość do $d[j]$ i~zwiększa $j$. W~przeciwnym razie zapisuje do $d[s]$ wartość, którą ta komórka już ma. Pozycje akceptowane po pierwszych $k$ pochodzą z~maski i~nie niosą danych.
-
-*Przypadki brzegowe.* Przypadki $k = 0$ i~$n < k$ zależą tylko od długości publicznych, więc rozgałęzienie na nich nie ujawnia sekretów.
+*Odczyt.* Gdy pozycja nie niesie danych, dekoder zapisuje do $d[s]$ wartość, którą ta komórka już ma. Pozycje akceptowane po pierwszych $k$ pochodzą z~maski i~nie niosą danych.
 
 == Wariant z sortowaniem <sec:sortowanie>
 
-W~wariancie przebiegowym adres $d[s]$ zależy od licznika $j$, a~więc od tajnego wzorca akceptacji. Wariant z~sortowaniem usuwa tę zależność: pozycje akceptowane są przenoszone na początek ciągu siecią sortującą o~stałej strukturze, tam nadpisuje się je danymi, a~następnie odwraca się sortowanie.
+Wariant z~sortowaniem usuwa zależność adresów od tajnego wzorca akceptacji (sekcja~#ref(<sec:bezpieczenstwo>, supplement: none)): pozycje akceptowane są przenoszone na początek ciągu siecią sortującą o~stałej strukturze, tam nadpiszemy je danymi, a~następnie odwrócimy sortowanie.
 
-*Sieć bitoniczna.* Niech $N = 2^L$. Ciąg komparatorów $Cmp(N)$ buduje się następująco. Dla etapów $t = 1, dots, L$, kroków $r = 0, dots, t - 1$ i~pozycji $i = 0, dots, N - 1$ (pętle zagnieżdżone w~tej kolejności), przy $K = 2^t$ i~$J = 2^(t-1-r)$, dla każdego $i$ z~$i band J = 0$ dołącza się parę $(i, i + J)$, gdy $i band K = 0$, a~parę $(i + J, i)$ w~przeciwnym razie. Para $(a, b)$ oznacza komparator zapewniający, że klucz na pozycji $a$ nie jest większy od klucza na pozycji $b$. Jest to sieć Batchera @batcher-sorting-networks. Zależy ona wyłącznie od $N$ i~liczy
+*Sieć bitoniczna.* Niech $N = 2^L$. Ciąg komparatorów $Cmp(N)$ zbudujemy następująco. Dla etapów $t = 1, dots, L$, kroków $r = 0, dots, t - 1$ i~pozycji $i = 0, dots, N - 1$ (pętle zagnieżdżone w~tej kolejności), przy $K = 2^t$ i~$J = 2^(t-1-r)$, dla każdego $i$ z~$i band J = 0$ dołączymy parę $(i, i + J)$, gdy $i band K = 0$, a~parę $(i + J, i)$ w~przeciwnym razie. Para $(a, b)$ oznacza komparator zapewniający, że klucz na pozycji $a$ nie jest większy od klucza na pozycji $b$. Jest to sieć Batchera @batcher-sorting-networks. Zależy ona wyłącznie od $N$ i~liczy
 $ Cnt(N) = abs(Cmp(N)) = N / 2 dot (L (L + 1)) / 2 $
 komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$).
 
@@ -319,7 +307,7 @@ komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$).
   supplement: [Algorytm],
 ) <alg:unsort>
 
-*Kodowanie i dekodowanie.* Maska jest dopełniana do długości $N$ wartościami $4095 gt.eq q$ (pozycjami odrzucanymi), które po sortowaniu leżą za wszystkimi akceptowanymi i~przy powodzeniu nie otrzymują danych. Koder (@alg:encmem) sortuje, sprawdza, czy $k$-ty element jest akceptowany, nadpisuje początek danymi i~odwraca sortowanie. Dekoder (@alg:decmem) sortuje i~czyta pierwsze $k$ elementów, zerując odrzucane, aby przy $ok = 0$ zwrócony ciąg nie zawierał wartości spoza $ZZ_q$.
+*Kodowanie i dekodowanie.* Maska jest dopełniana do długości $N$ wartościami $4095 gt.eq q$ (pozycjami odrzucanymi), które po sortowaniu leżą za wszystkimi akceptowanymi i~przy powodzeniu nie otrzymują danych (@alg:encmem, @alg:decmem). Dekoder zeruje odrzucane elementy, aby przy $ok = 0$ zwrócony ciąg nie zawierał wartości spoza $ZZ_q$.
 
 #figure(
   alg[
@@ -358,11 +346,11 @@ komparatorów (dla $N = 512$ jest to $11520$, dla $N = 1024$ jest to $28160$).
   supplement: [Algorytm],
 ) <alg:decmem>
 
-*Koszt.* Wariant wykonuje $Cnt(N)$ komparatorów, czyli $Theta(N log^2 N)$ operacji, wobec $Theta(n)$ w~wariancie przebiegowym. Transkrypt zajmuje $Cnt(N)$ bitów.
+*Koszt.* Wariant wykonuje $Cnt(N)$ komparatorów, czyli $Theta(N log^2 N)$ operacji, wobec $Theta(n)$ w~wariancie przebiegowym.
 
 = Bezpieczeństwo w modelach PC i MEM <sec:bezpieczenstwo>
 
-*Wariant przebiegowy (model PC).* Liczba iteracji pętli wynosi $n$, a~jedyne rozgałęzienia zależą od długości publicznych. Wszystkie decyzje zależne od danych realizują bity i~prymitywy $CtLt$, $CtEq$ i~$CtSelect$. Indeks $s$ zależy jednak od licznika $j$, a~więc od tajnego wzorca akceptacji, więc wzorzec dostępów do $d$ ujawnia informację. Wariant jest odporny w~modelu PC, ale nie na ataki przez pamięć podręczną.
+*Wariant przebiegowy (model PC).* Liczba iteracji pętli wynosi $n$, a~jedyne rozgałęzienia (przypadki $k = 0$ i~$n < k$) zależą od długości publicznych. Wszystkie decyzje zależne od danych realizują prymitywy $CtLt$, $CtEq$ i~$CtSelect$. Indeks $s$ zależy jednak od licznika $j$, a~więc od tajnego wzorca akceptacji, więc wzorzec dostępów do $d$ ujawnia informację. Wariant jest odporny w~modelu PC, ale nie na ataki przez pamięć podręczną.
 
 *Wariant z sortowaniem (model MEM).* Rozgałęzienia zależą tylko od $k$, $n$ (a~więc $N$) i~$theta$, a~liczba iteracji wynosi $Cnt(N)$. Ciąg $Cmp(N)$ zależy tylko od $N$, więc adresy $a$ i~$b$ w~odczytach i~zapisach $x$ i~$tau$ są publiczne. Transkrypt jest czytany i~zapisywany sekwencyjnie, a~dane są kopiowane do $x[0..k)$ pod publicznymi adresami. Wartości tajne wpływają tylko na bity $g$ i~$ok$ oraz treść tablic, przetwarzane przez prymitywy stałoczasowe. Wariant jest więc odporny w~modelu MEM, a~zatem także PC.
 
@@ -371,3 +359,163 @@ Transkrypt $T$ jest funkcją wzorca akceptacji maski, a~więc wartością tajną
 = Źródła
 
 #bibliography("bibliography.bib", style: "ieee", title: none)
+
+#counter(heading).update(0)
+#set heading(numbering: "A.")
+
+= Dowód twierdzenia 1 <sec:dowod>
+
+Dowód ma cztery etapy. Nazwy twierdzeń Lean pod lematami pochodzą z~repozytorium #link("https://github.com/Le-Maz/pq-pake"). Najpierw opisujemy osadzanie i~odczyt na pojedynczych współrzędnych (lematy~1--3). Z~nich wyprowadzamy własności schematu $"Enc"_sigma$ (lemat~4). Potem zliczamy: pary $(d, m)$ prowadzące do ustalonego wyniku (lemat~5) oraz maski, dla których osadzenie zawodzi (lemat~6). Na końcu zamieniamy liczności na prawdopodobieństwa (lemat~7 i~twierdzenie~1). Wszędzie $sigma$ jest dowolną selekcją, a~$p = (p_0, dots, p_(k-1))$ ciągiem pozycji.
+
+*Własności osadzania i odczytu.*
+
+#lemma(1, title: [wartości osadzenia])[
+  Jeśli pozycje $p_0, dots, p_(k-1)$ są parami różne, to dla $d in ZZ_q^k$ i~$m in W^n$
+  $ (Emb_p (d, m))_(p_j) = d_j quad (j = 0, dots, k - 1), quad (Emb_p (d, m))_i = m_i quad (i in.not im(p)). $
+
+  #lean("embed_get_of_mem, embed_get_of_notMem")
+]
+
+#proof[
+  Osadzenie powstaje z~$k$ kolejnych zapisów, a~zapis o~numerze $j$ zmienia wyłącznie pozycję $p_j$. Pozycja $i in.not im(p)$ nie jest więc zmieniana nigdy. Pozycja $p_j$ dostaje wartość $d_j$ w~zapisie $j$, a~późniejsze zapisy dotyczą pozycji $p_(j') != p_j$, bo pozycje są parami różne, więc $d_j$ zostaje do końca. Formalnie jest to indukcja po liczbie wykonanych zapisów.
+]
+
+#lemma(2, title: [zachowanie wzorca])[
+  Jeśli pozycje $p_j$ są parami różne i~$alpha_(p_j)(m) = 1$ dla każdego $j$, to $alpha(Emb_p (d, m)) = alpha(m)$.
+
+  #lean("pattern_embed")
+]
+
+#proof[
+  Niech $y = Emb_p (d, m)$. Dla $i in.not im(p)$ z~lematu~1 jest $y_i = m_i$, więc $alpha_i (y) = alpha_i (m)$. Dla $i = p_j$ jest $y_i = d_j < q$, więc $alpha_i (y) = 1 = alpha_i (m)$ z~założenia.
+]
+
+#lemma(3, title: [nadpisywanie i odczyt])[
+  Niech pozycje $p_j$ będą parami różne. Wtedy:
+
+  + $Emb_p (d, Emb_p (e, m)) = Emb_p (d, m)$ dla $d, e in ZZ_q^k$ i~$m in W^n$,
+  + $Rd_p (Emb_p (e, m)) = e$,
+  + jeśli $y_(p_j) < q$ dla każdego $j$, to $Emb_p (Rd_p (y), y) = y$.
+
+  #lean("embed_embed, embed_self, readOut_get")
+]
+
+#proof[
+  Ciągi z~$W^n$ są równe, gdy zgadzają się na każdej współrzędnej, a~współrzędne obliczamy lematem~1.
+
+  (a) Na pozycji $p_j$ obie strony mają wartość $d_j$. Na pozycji $i in.not im(p)$ lewa strona równa się $(Emb_p (e, m))_i = m_i$, tak jak prawa.
+
+  (b) Współrzędna $j$ jest równa $e_j mod q = e_j$, bo $e_j < q$.
+
+  (c) Na pozycji $p_j$ lewa strona równa się $y_(p_j) mod q = y_(p_j)$, bo $y_(p_j) < q$. Poza $im(p)$ obie strony równają się $y_i$.
+]
+
+*Własności schematu.*
+
+#lemma(4, title: [własności $"Enc"_sigma$])[
+  Niech $d in ZZ_q^k$ i~$m in W^n$.
+
+  - (a) $"Enc"_sigma (d, m) = bot$ wtedy i~tylko wtedy, gdy $wt(alpha(m)) < k$.
+  - (b) Jeśli $"Enc"_sigma (d, m) = y != bot$, to $p = sigma(alpha(m)) != bot$ i~$y = Emb_p (d, m)$.
+  - (c) W~przypadku (b) jest $alpha(y) = alpha(m)$, więc $y in M_k$.
+  - (d) W~przypadku (b), jeśli $sigma(alpha(y)) = p'$, to $sigma(alpha(m)) = p'$ i~$y = Emb_(p') (d, m)$.
+  - (e) W~przypadku (d) jest $d = Rd_(p') (y)$. W~szczególności $"Dec"_sigma ("Enc"_sigma (d, m)) = d$.
+
+  #lean("encode_eq_none_iff, encode_eq_some, exists_of_encode_eq_some, count_of_encode_eq_some, encode_eq_some_unique, eq_readOut_of_encode")
+]
+
+#proof[
+  (a) Z~definicji $"Enc"_sigma (d, m) = bot$ wtedy i~tylko wtedy, gdy $sigma(alpha(m)) = bot$, a~to z~(S3) zachodzi dokładnie wtedy, gdy $wt(alpha(m)) < k$.
+
+  (b) Wynik różny od $bot$ oznacza $sigma(alpha(m)) = p != bot$, a~wtedy z~definicji $y = Emb_p (d, m)$.
+
+  (c) Pozycje $p_j$ są parami różne (S1) i~akceptowane we wzorcu maski (S2), więc z~lematu~2 jest $alpha(y) = alpha(m)$. Z~(a) mamy $wt(alpha(m)) >= k$, więc $wt(alpha(y)) >= k$.
+
+  (d) Z~(c) jest $alpha(y) = alpha(m)$, a~$sigma$ zależy tylko od wzorca, więc $sigma(alpha(m)) = sigma(alpha(y)) = p'$. Wtedy (b) daje $y = Emb_(p') (d, m)$.
+
+  (e) Z~(d) i~lematu~3(b) jest $Rd_(p') (y) = Rd_(p') (Emb_(p') (d, m)) = d$. Z~(c) i~(S3) selekcja $sigma(alpha(y))$ jest różna od $bot$, więc dekoder zwraca $Rd_(p') (y)$ dla $p' = sigma(alpha(y))$, czyli $d$.
+]
+
+*Zliczanie.*
+
+#lemma(5, title: [przeciwobraz])[
+  Niech $y in W^n$.
+
+  + Jeśli $y in.not M_k$, to nie istnieje para $(d, m)$, dla której $"Enc"_sigma (d, m) = y$.
+  + Jeśli $y in M_k$, to $p = sigma(alpha(y)) != bot$ i~każda para $(d, m)$ z~$"Enc"_sigma (d, m) = y$ ma $d = hat(d)$, gdzie $hat(d) = Rd_p (y)$.
+  + Jeśli $y in M_k$, to $abs({m in W^n : "Enc"_sigma (hat(d), m) = y}) = q^k$.
+
+  Zatem dla $y in M_k$ istnieje dokładnie $q^k$ par $(d, m)$ dających wynik $y$.
+
+  #lean("encode_pmf_some")
+]
+
+#proof[
+  Punkt 1 wynika z~lematu~4(c).
+
+  Punkt 2. Z~(S3) jest $p != bot$, bo $wt(alpha(y)) >= k$. Jeśli $"Enc"_sigma (d, m) = y$, to z~lematu~4(e) jest $d = Rd_p (y) = hat(d)$.
+
+  Punkt 3. Niech $A = {m in W^n : "Enc"_sigma (hat(d), m) = y}$. Z~(S2) pozycje $p_j$ są akceptowane w~$y$, więc $y_(p_j) < q$. Pokażemy, że $e arrow.r.bar Emb_p (e, y)$ jest bijekcją z~$ZZ_q^k$ na~$A$ z~odwrotnością $m arrow.r.bar Rd_p (m)$.
+
+  _Obraz leży w~$A$._ Z~lematu~2 jest $alpha(Emb_p (e, y)) = alpha(y)$, więc selekcja dla $Emb_p (e, y)$ to znowu $p$. Stąd
+  $ "Enc"_sigma (hat(d), Emb_p (e, y)) = Emb_p (hat(d), Emb_p (e, y)) = Emb_p (hat(d), y) = y, $
+  gdzie druga równość to lemat~3(a), a~trzecia lemat~3(c) dla $hat(d) = Rd_p (y)$.
+
+  _Odczyt odwraca osadzenie._ $Rd_p (Emb_p (e, y)) = e$ z~lematu~3(b), więc odwzorowanie jest różnowartościowe.
+
+  _Osadzenie odwraca odczyt._ Niech $m in A$. Z~lematu~4(d) dla $"Enc"_sigma (hat(d), m) = y$ jest $sigma(alpha(m)) = p$ i~$y = Emb_p (hat(d), m)$. Z~(S2) pozycje $p_j$ są akceptowane w~$m$, więc z~lematu~3(c) jest $Emb_p (Rd_p (m), m) = m$. Zatem
+  $ Emb_p (Rd_p (m), y) = Emb_p (Rd_p (m), Emb_p (hat(d), m)) = Emb_p (Rd_p (m), m) = m, $
+  gdzie druga równość to lemat~3(a). Odwzorowanie jest więc na~$A$.
+
+  Stąd $abs(A) = abs(ZZ_q^k) = q^k$. Ostatnie zdanie lematu wynika z~punktów 2 i~3.
+]
+
+#lemma(6, title: [maski z niepowodzeniem])[
+  $ abs({m in W^n : wt(alpha(m)) < k}) = sum_(t=0)^(k-1) binom(n, t) q^t (2^b - q)^(n - t). $
+
+  #lean("count_pattern, card_acceptedSet_fiber, card_fun_acceptedSet_lt, card_pattern_count_lt_nat")
+]
+
+#proof[
+  Ciąg $m in W^n$ utożsamiamy z~funkcją ${0, dots, n - 1} arrow W$. Dla zbioru $S subset.eq {0, dots, n - 1}$ niech $A(S)$ będzie zbiorem masek, których zbiorem pozycji akceptowanych jest dokładnie $S$. Dla $m in A(S)$ jest $wt(alpha(m)) = abs(S)$.
+
+  W~$W$ jest $q$ wartości mniejszych od $q$ i~$2^b - q$ wartości niemniejszych. Maska należy do $A(S)$, gdy każda pozycja z~$S$ ma wartość mniejszą od $q$, a~każda spoza $S$ niemniejszą, a~wartości na różnych pozycjach wybieramy niezależnie. Zatem $abs(A(S)) = q^(abs(S)) (2^b - q)^(n - abs(S))$.
+
+  Zbiór masek z~$wt(alpha(m)) < k$ jest rozłączną sumą zbiorów $A(S)$ po~$S$ takich, że $abs(S) < k$. Podzbiorów o~mocy $t$ jest $binom(n, t)$, co daje podaną sumę.
+]
+
+*Rozkład wyniku.*
+
+#lemma(7, title: [wzór na rozkład])[
+  Niech $d$ i~$m$ będą niezależnymi zmiennymi losowymi o~rozkładzie jednostajnym odpowiednio na $ZZ_q^k$ i~$W^n$, a~$Y = "Enc"_sigma (d, m)$. Dla każdego $r in W^n union {bot}$
+  $ Pr[Y = r] = sum_(x in ZZ_q^k) 1 / q^k dot 1 / 2^(b n) dot abs({m in W^n : "Enc"_sigma (x, m) = r}). $
+
+  #lean("encode_pmf_apply")
+]
+
+#proof[
+  Para $(d, m)$ ma rozkład jednostajny na zbiorze o~mocy $q^k dot 2^(b n)$, więc każda para ma prawdopodobieństwo $1 / (q^k dot 2^(b n))$. Prawdopodobieństwo zdarzenia $Y = r$ jest sumą tych prawdopodobieństw po~parach $(x, m)$ z~$"Enc"_sigma (x, m) = r$.
+]
+
+*Dowód twierdzenia 1.*
+
+#proof[
+  _Punkt 1._ Z~lematu~4(a) zbiór ${m : "Enc"_sigma (x, m) = bot}$ jest dla każdego $x$ równy ${m : wt(alpha(m)) < k}$, a~jego moc podaje lemat~6. W~sumie z~lematu~7 jest $q^k$ jednakowych składników, więc czynnik $1 / q^k$ się skraca i~zostaje $delta$.
+
+  _Punkt 3._ Z~lematu~5(1) żaden składnik sumy z~lematu~7 nie jest niezerowy.
+
+  _Punkt 2._ Z~lematu~5(2) niezerowy może być tylko składnik dla $x = hat(d)$, a~z~lematu~5(3) ma on $q^k$ masek. Z~lematu~7
+  $ Pr[Y = y] = 1 / q^k dot 1 / 2^(b n) dot q^k = 2^(-b n). $
+]
+
+*Dowód wniosku 1.*
+
+#proof[
+  _Punkty 1 i~2._ Z~punktów 2 i~3 twierdzenia~1 jest $Pr[B = 1] = sum_(y in M_k) Pr[Y = y] = abs(M_k) dot 2^(-b n)$, a~z~punktu 1 jest $Pr[B = 1] = 1 - Pr[Y = bot] = 1 - delta$. Dla $y in M_k$ jest więc $P(y) = 2^(-b n) / Pr[B = 1] = 1 / abs(M_k)$, a~dla $y in.not M_k$ jest $P(y) = 0$.
+
+  _Punkt 3._ Dla $y in M_k$ jest $P(y) = 1 / abs(M_k) gt.eq 2^(-b n) = Q(y)$, a~dla $y in.not M_k$ jest $P(y) = 0$. Z~punktu 1 jest $delta = 1 - abs(M_k) / 2^(b n) = Q(W^n without M_k)$. Dla $A = M_k$ jest $P(A) - Q(A) = delta$, więc $TV(P, Q) gt.eq delta$. Dla dowolnego $A$ różnica $P - Q$ jest nieujemna na $M_k$, a~$Q - P$ niedodatnia na $M_k$, więc
+  $ P(A) - Q(A) lt.eq sum_(y in M_k) (P(y) - Q(y)) = delta, quad Q(A) - P(A) lt.eq Q(W^n without M_k) = delta. $
+  Zatem $TV(P, Q) = delta$.
+
+  _Postać sumy._ Wyraz sumy z~lematu~6 podzielony przez $2^(b n)$ równa się $(q / 2^b)^t (1 - q / 2^b)^(n - t)$. Jest to prawdopodobieństwo, że w~jednostajnej masce, w~której każda pozycja jest akceptowana niezależnie z~prawdopodobieństwem $q / 2^b$, jest dokładnie $t$ pozycji akceptowanych.
+]
