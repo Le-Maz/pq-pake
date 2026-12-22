@@ -71,33 +71,44 @@
 
 = Wstęp
 
-== Motywacja
+== Problem
 
-Zadanie ukrywania struktury danych z~ciała $ZZ_q$ w~ciągu nieodróżnialnym od losowego ma już rozwiązanie w~literaturze: algorytm Kemeleon @irtf-cfrg-kemeleon-02, rozwijany w~grupie CFRG. Metoda z~tego dokumentu jest podejściem alternatywnym, inspirowanym próbkowaniem z~odrzuceniem (ang. _rejection sampling_).
+ML-KEM to standaryzowany przez NIST algorytm uzgadniania klucza (KEM), odporny na ataki komputerów kwantowych. Strona A publikuje klucz publiczny, strona B używa go do zaszyfrowania wspólnego sekretu, a~A odzyskuje sekret za pomocą klucza prywatnego. Większość klucza publicznego to ciąg liczb całkowitych z~$ZZ_q = {0, 1, dots, q - 1}$ dla $q = 3329$. W~wariancie ML-KEM-768 jest ich 768. Przyjmujemy, że są one jednostajnie losowe (w~ML-KEM wynika to z~założenia o~trudności problemu LWE, ang. _learning with errors_), ale ich zapis łatwo rozpoznać. W~niektórych zastosowaniach, na przykład przy ukrywaniu protokołu przed obserwatorem sieci albo w~uwierzytelnianiu hasłem, klucz powinien być nieodróżnialny od ciągu losowych bitów.
 
-Próbkowanie z~odrzuceniem zamienia jednostajny ciąg liczb 12-bitowych, czyli elementów zbioru $W = {0, 1, dots, 2^12 - 1}$, w~jednostajny ciąg elementów $ZZ_q$, gdzie $q = 3329$ jest modułem ML-KEM. Liczby mniejsze od $q$ są akceptowane, a~pozostałe, z~przedziału $[q, 4095]$, odrzucane.
+Zapis każdej z~tych liczb na 12 bitach tego nie zapewnia. Na 12 bitach mieści się zbiór $W = {0, 1, dots, 4095}$, a~wartości z~przedziału $[q, 4095]$ stanowią 18,7% jego elementów, więc w~jednostajnym ciągu liczb z~$W$ występują często. W~zapisie tych liczb nie pojawią się nigdy. Dla 768 liczb prawdopodobieństwo, że jednostajny ciąg z~$W$ ich nie zawiera, wynosi około $7 dot 10^(-70)$, więc obserwator rozpozna taki zapis praktycznie bezbłędnie.
 
-Dokument opisuje zadanie odwrotne: elementy $ZZ_q$ o~rozkładzie jednostajnym, na przykład współczynniki wielomianów w~kluczu publicznym ML-KEM, trzeba osadzić w~ciągu liczb 12-bitowych nieodróżnialnym od jednostajnego ciągu z~$W$. Zapis każdego elementu na 12 bitach się nie nadaje: w~ciągu nigdy nie byłoby wartości $gt.eq q$, a~w~ciągu jednostajnym stanowią one ułamek $1 - q / 4096$.
+== Próbkowanie z odrzuceniem
 
-== Idea
+Odwrotne zadanie ma znane rozwiązanie. Z~jednostajnego ciągu liczb z~$W$ otrzymujemy jednostajny ciąg elementów $ZZ_q$, przeglądając go po kolei: liczbę mniejszą od $q$ _akceptujemy_, a~pozostałe _odrzucamy_. Metoda ta nazywa się próbkowaniem z~odrzuceniem (ang. _rejection sampling_).
 
-Procedura w sekcji~#ref(<sec:koncepcja>, supplement: none) korzysta z~_maski_ $m in W^n$, czyli ciągu losowych liczb 12-bitowych. Dane są wpisywane na pewnych pozycjach, które próbkowanie z~odrzuceniem zaakceptowałoby w~masce, a~pozostałe pozycje są kopiowane z~maski bez zmian. Wynik ma więc ten sam wzorzec akceptacji co maska, a~dekoder odtwarza pozycje danych wyłącznie z~tego wzorca.
+== Idea metody
 
-Sekcja~#ref(<sec:algorytmy>, supplement: none) podaje dwa warianty realizacji:
+Metoda z~tego dokumentu odwraca ten proces. Losujemy _maskę_, czyli ciąg $n$ liczb z~$W$. Kolejne liczby maski, które zostałyby zaakceptowane, zastępujemy elementami danych, aż umieścimy wszystkie $k$. Pozostałe liczby przepisujemy bez zmian.
 
-- wariant przebiegowy: dane trafiają na pierwsze $k$ pozycji akceptowanych,
-- wariant z~sortowaniem: pozycje wyznacza sieć sortująca, co daje stały wzorzec dostępów do pamięci.
+Przykład dla liczb 3-bitowych ($b = 3$), $q = 5$, $n = 6$ i~danych $(3, 0, 4)$, czyli $k = 3$:
 
-Osadzenie jest możliwe tylko wtedy, gdy maska zawiera co najmniej $k$ pozycji akceptowanych. W~przeciwnym razie algorytm zwraca bit powodzenia $0$, a~wywołujący musi użyć nowej maski.
+#align(center, table(
+  columns: 7,
+  align: center,
+  stroke: 0.5pt,
+  inset: 5pt,
+  [maska], [6], [*2*], [7], [*4*], [*1*], [5],
+  [wynik], [6], [*3*], [7], [*0*], [*4*], [5],
+))
 
+Dane i~zastępowane liczby są mniejsze od $q$, więc wynik ma te same pozycje akceptowane co maska. Odbiorca odczytuje dane bez znajomości maski: bierze z~wyniku pierwsze $k$ liczb mniejszych od $q$.
+
+Osadzenie nie udaje się, gdy maska ma mniej niż $k$ liczb mniejszych od $q$. Tak jest na przykład dla maski $(6, 2, 7, 4, 5, 7)$, w~której mniejsze od $q$ są tylko dwie liczby. Wtedy trzeba wylosować nową maskę. Prawdopodobieństwo takiego niepowodzenia maleje wraz z~$n$ i~jest zarazem odległością rozkładu wyniku od jednostajnego (twierdzenie~1 i~wniosek~1). Metoda jest alternatywą dla algorytmu Kemeleon @irtf-cfrg-kemeleon-02, rozwijanego w~grupie CFRG, który rozwiązuje to samo zadanie całkowicie inaczej, ponieważ używa arytmetyki wielkich liczb.
+
+#pagebreak()
 == Model bezpieczeństwa
 
-Dane $d$, maska $m$ i~wynik $y$ są tajne. Publiczne są wyłącznie długości $n = |m|$, $k = |d|$ i~parametry wariantu. Rozważymy dwa modele odporności.
+Dane, maska i~wynik są tajne, a~publiczne są długości $n$, $k$ i~parametry wariantu. Algorytm nie może zdradzać tajnych wartości przez swoje działanie. Rozważamy dwa poziomy odporności:
 
 - *Model PC* (ang. _program counter_) @pc-sec: ciąg wykonywanych instrukcji, w~tym rozgałęzienia i~liczba iteracji pętli, nie zależy od tajnych wartości.
 - *Model MEM*: spełniony jest model PC, a~dodatkowo adresy wszystkich dostępów do pamięci nie zależą od tajnych wartości. Chroni to przed atakami przez pamięć podręczną.
 
-Wariant przebiegowy jest odporny w~modelu PC, a~wariant z~sortowaniem w~modelu MEM (sekcja~#ref(<sec:bezpieczenstwo>, supplement: none)).
+Sekcja~#ref(<sec:algorytmy>, supplement: none) podaje dwa warianty algorytmu: przebiegowy, odporny w~modelu PC, i~z~sortowaniem, odporny w~modelu MEM (sekcja~#ref(<sec:bezpieczenstwo>, supplement: none)).
 
 = Koncepcja <sec:koncepcja>
 
@@ -105,7 +116,7 @@ Rozkład wyniku zależy tylko od kilku cech wyboru pozycji na dane, więc to one
 
 == Oznaczenia pojęciowe
 
-Niech $W = {0, 1, dots, 2^b - 1}$ i~$0 < q lt.eq 2^b$. W~ML-KEM jest $b = 12$ i~$q = 3329$, a~w~przykładzie poniżej $b = 3$ i~$q = 5$. Dowody nie korzystają z~konkretnych wartości $b$ i~$q$.
+Niech $W = {0, 1, dots, 2^b - 1}$ i~$0 < q lt.eq 2^b$. W~ML-KEM jest $b = 12$ i~$q = 3329$, a~w~przykładzie ze~wstępu $b = 3$ i~$q = 5$. Dowody nie korzystają z~konkretnych wartości $b$ i~$q$.
 
 Pozycję $i$ ciągu $x in W^n$ nazwiemy _akceptowaną_, gdy $x_i < q$, a~w~przeciwnym razie _odrzucaną_. _Wzorcem akceptacji_ ciągu $x$ jest wektor $alpha(x) in {0, 1}^n$, w~którym $alpha_i (x) = 1$ wtedy i~tylko wtedy, gdy $x_i < q$. Liczbę jedynek w~$alpha$ oznaczymy $wt(alpha)$, a~przez $NonRej(x)$ podciąg elementów akceptowanych, w~kolejności występowania (wyjście próbkowania z~odrzuceniem). Dla ustalonego $k$ niech
 $ M_k = {x in W^n : wt(alpha(x)) gt.eq k}. $
@@ -148,27 +159,6 @@ Lematy użyte w~tych uzasadnieniach i~dowód twierdzenia~1 podano w~dodatku~#ref
 
 Sposób wyboru pozycji spośród akceptowanych jest dowolny, byleby spełniał (S1)--(S3). Gdyby $sigma$ zależała od wartości elementów maski, a~nie tylko od wzorca, punkt~(d) lematu~4 przestałby zachodzić.
 
-== Przykład
-
-Niech $b = 3$, $q = 5$, $n = 6$, $k = 3$, a~$sigma$ wybiera pierwsze $k$ pozycji akceptowanych. Dane to $d = (3, 0, 4) in ZZ_5^3$, a~maska to $m = (6, 2, 7, 4, 1, 5)$.
-
-#align(center, table(
-  columns: 7,
-  align: center,
-  stroke: 0.5pt,
-  inset: 5pt,
-  [$i$], [0], [1], [2], [3], [4], [5],
-  [$m_i$], [6], [2], [7], [4], [1], [5],
-  [$alpha_i (m)$], [0], [1], [0], [1], [1], [0],
-  [$y_i$], [6], [3], [7], [0], [4], [5],
-))
-
-Wzorzec $alpha(m) = (0, 1, 0, 1, 1, 0)$ ma $wt = 3 gt.eq k$, więc $P = (1, 3, 4)$. Wpisanie $d$ na te pozycje daje $y = (6, 3, 7, 0, 4, 5)$ o~tym samym wzorcu akceptacji, z~którego dekoder odczytuje $(3, 0, 4) = d$. Dla maski $m' = (6, 2, 7, 4, 5, 7)$ jest $wt(alpha(m')) = 2 < 3$, więc schemat zwraca $ok = 0$.
-
-_Rozkład w przykładzie._ Pozycje są akceptowane niezależnie z~prawdopodobieństwem $p = 5 / 8$, więc
-$ abs(M_3) = sum_(t=3)^6 binom(6, t) 5^t 3^(6-t) = 223750, $
-przy $8^6 = 262144$ wszystkich masek. Dla każdego $y in M_3$ istnieje $5^3 = 125$ par $(d, m)$ dających ten wynik: dane są wyznaczone jednoznacznie, a~maska ma dowolną wartość z~$ZZ_5$ na każdej z~pozycji $P$. Wynik jest więc jednostajny na~$M_3$, a~jego odległość od rozkładu jednostajnego na~$W^6$ wynosi $1 - 223750 / 262144 approx 0.146$. Uogólnia to poniższe twierdzenie.
-
 == Rozkład wyniku
 
 #theorem(1, title: [rozkład wyniku])[
@@ -197,6 +187,10 @@ Dowód twierdzenia~1 podano w~dodatku~#ref(<sec:dowod>, supplement: none). Jest 
 ]
 
 Dowód wniosku jest w~dodatku~#ref(<sec:dowod>, supplement: none). Punkt~1 nie wymaga założenia $k lt.eq n$, a~punkt~4 pokazuje, że warunkowanie na powodzeniu nie zmienia odległości od rozkładu jednostajnego.
+
+*Przykład.* Dla $b = 3$, $q = 5$, $n = 6$ i~$k = 3$ z~wstępu pozycje maski są akceptowane niezależnie z~prawdopodobieństwem $5 / 8$, więc
+$ abs(M_3) = sum_(t=3)^6 binom(6, t) 5^t 3^(6-t) = 223750, $
+przy $8^6 = 262144$ wszystkich ciągów. Zatem $delta = 1 - 223750 / 262144 approx 0,146$. Dla każdego $y in M_3$ istnieje $5^3 = 125$ par $(d, m)$ dających wynik $y$ (lemat~5): dane są wyznaczone jednoznacznie, a~maska ma dowolną wartość z~$ZZ_5$ na każdej z~trzech pozycji danych.
 
 *Wniosek praktyczny.* Parametr $n$ należy dobrać tak, aby $delta$ było pomijalne.
 
@@ -300,7 +294,27 @@ Dodatek zawiera pseudokod algorytmów opisanych w~sekcji~#ref(<sec:algorytmy>, s
   supplement: [Algorytm],
 ) <alg:decode>
 
-*Sieć bitoniczna.* Niech $N = 2^L$. Ciąg komparatorów $Cmp(N)$ zbudujemy następująco. Dla etapów $t = 1, dots, L$, kroków $r = 0, dots, t - 1$ i~pozycji $i = 0, dots, N - 1$ (pętle zagnieżdżone w~tej kolejności), przy $K = 2^t$ i~$J = 2^(t-1-r)$, dla każdego $i$ z~$i band J = 0$ dołączymy parę $(i, i + J)$, gdy $i band K = 0$, a~parę $(i + J, i)$ w~przeciwnym razie. Para $(a, b)$ oznacza komparator zapewniający, że klucz na pozycji $a$ nie jest większy od klucza na pozycji $b$. Jest to sieć Batchera @batcher-sorting-networks. Zależy ona wyłącznie od $N$, a~jej długość oznaczamy $Cnt(N) = abs(Cmp(N))$ (wartość podano w~sekcji~#ref(<sec:sortowanie>, supplement: none)).
+*Sieć bitoniczna.* Niech $N = 2^L$. @alg:cmp buduje ciąg komparatorów $Cmp(N)$. Para $(a, b)$ oznacza komparator zapewniający, że klucz na pozycji $a$ nie jest większy od klucza na pozycji $b$. Jest to sieć Batchera @batcher-sorting-networks. Zależy ona wyłącznie od $N$, więc rozgałęzienia w~jej generacji nie zależą od tajnych wartości. Długość ciągu oznaczamy $Cnt(N) = abs(Cmp(N))$ (wartość podano w~sekcji~#ref(<sec:sortowanie>, supplement: none)).
+
+#figure(
+  alg[
+    #H[*Wejście:* $N = 2^L$]
+    #H[*Wyjście:* ciąg komparatorów $C = Cmp(N)$]
+    #line(length: 100%, stroke: 0.4pt)
+    #L(0)[$C arrow.l epsilon$]
+    #L(0)[*dla* $t = 1, dots, L$ *wykonaj* #cm[etapy]]
+    #L(1)[*dla* $r = 0, dots, t - 1$ *wykonaj* #cm[kroki etapu]]
+    #L(2)[$K arrow.l 2^t$; $J arrow.l 2^(t-1-r)$]
+    #L(2)[*dla* $i = 0, dots, N - 1$ *wykonaj*]
+    #L(3)[*jeżeli* $i band J = 0$ *to*]
+    #L(4)[*jeżeli* $i band K = 0$ *to* dołącz $(i, i + J)$ do $C$]
+    #L(4)[*w przeciwnym razie* dołącz $(i + J, i)$ do $C$]
+    #L(0)[*zwróć* $C$]
+  ],
+  caption: [$Cmp(N)$],
+  kind: "algorithm",
+  supplement: [Algorytm],
+) <alg:cmp>
 
 *Klucze i sortowanie.* Kluczem elementu $x_i$ jest bit odrzucenia $not CtLt(x_i, q)$, więc sortowanie niemalejące przenosi elementy akceptowane na początek. @alg:sort sortuje ciąg i~zapisuje transkrypt decyzji o~zamianach, a~@alg:unsort odtwarza z~niego permutację odwrotną. W~wariancie stabilnym ($theta = 1$) klucz jest rozszerzany o~pierwotny indeks elementu, więc komparatory porządkują pary leksykograficznie i~wynik sortowania jest jednoznaczny. Stabilność oznacza, że dla $theta = 1$ elementy o~równych kluczach, czyli wszystkie akceptowane, zachowują pierwotną kolejność, a~to daje zgodność z~selekcją "pierwsze $k$ pozycji akceptowanych" z~@alg:encode i~@alg:decode. Dopełnienie wartościami $4095$ nie psuje tej zgodności, bo dopełnione elementy mają indeksy $gt.eq n$ i~są odrzucane, więc leżą za wszystkimi elementami maski.
 
