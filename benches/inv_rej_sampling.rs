@@ -12,22 +12,22 @@ use pq_pake::inv_rej_sampling::{
 use rand::{RngExt, rngs::ThreadRng};
 use test::{Bencher, black_box};
 
-fn setup_benchmark_data(rng: &mut ThreadRng) -> ([u16; 1024], Vec<u16>) {
-    let mut mask = [0u16; 1024];
-    let mut valid_count = 0;
+/// Number of coefficients in an ML-KEM-1024 vector (4 polynomials).
+const DATA_LEN: usize = 4 * 256;
 
-    for m in mask.iter_mut() {
-        let val = rng.random_range(0..4096);
-        *m = val;
-        if val < 3329 {
-            valid_count += 1;
+/// Mask length keeping the encoding failure probability below 2^-128.
+const MASK_LEN: usize = 1524;
+
+/// Returns a random mask that can hold the random coefficient vector.
+fn setup_benchmark_data(rng: &mut ThreadRng) -> ([u16; MASK_LEN], Vec<u16>) {
+    let data: Vec<u16> = (0..DATA_LEN).map(|_| rng.random_range(0..3329)).collect();
+
+    loop {
+        let mask: [u16; MASK_LEN] = [0u16; MASK_LEN].map(|_| rng.random_range(0..4096));
+        if mask.iter().filter(|&&m| m < 3329).count() >= DATA_LEN {
+            return (mask, data);
         }
     }
-
-    let data_len = valid_count / 2;
-    let data: Vec<u16> = (0..data_len).map(|_| rng.random_range(0..3329)).collect();
-
-    (mask, data)
 }
 
 #[bench]
